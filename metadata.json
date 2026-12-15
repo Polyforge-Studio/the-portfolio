@@ -1,0 +1,6 @@
+{
+  "name": "Aayan JF — 3D Design & Interactive Web",
+  "description": "Neo-noir portfolio and interactive 3D showcase by Aayan JF featuring WebGL experiences, game environments, and hard-surface 3D modeling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
