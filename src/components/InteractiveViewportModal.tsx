@@ -20,7 +20,7 @@ interface InteractiveViewportModalProps {
   onOpenAdminForProject: (project: PortfolioProject) => void;
 }
 
-type ViewportRenderMode = 'shaded' | 'wireframe' | 'storm';
+type ViewportRenderMode = 'shaded' | 'wireframe' | 'blizzard';
 
 /**
  * Interactive 3D Geodesic / Tactical Spatial Stage
@@ -57,7 +57,6 @@ function Procedural3DStage({
     resize();
     window.addEventListener('resize', resize);
 
-    // Build geodesic dome hemisphere + hilltop platform vertices
     interface Vec3 {
       x: number;
       y: number;
@@ -70,7 +69,6 @@ function Procedural3DStage({
     const segments = 18;
     const radius = 135;
 
-    // Generate geodesic dome rings
     for (let r = 0; r <= rings; r += 1) {
       const phi = (r / rings) * (Math.PI / 2);
       const y = -Math.sin(phi) * radius + 35;
@@ -87,7 +85,6 @@ function Procedural3DStage({
       }
     }
 
-    // Connect dome struts
     for (let r = 0; r < rings; r += 1) {
       for (let s = 0; s < segments; s += 1) {
         const curr = r * segments + s;
@@ -99,7 +96,6 @@ function Procedural3DStage({
       }
     }
 
-    // Add outer terrace deck & plinth ring
     const deckStart = vertices.length;
     const deckRadius = radius * 1.24;
     for (let s = 0; s < segments; s += 1) {
@@ -115,7 +111,6 @@ function Procedural3DStage({
       edges.push([s, deckStart + s]);
     }
 
-    // Add hilltop terrain contour grid
     const gridStart = vertices.length;
     const gridSize = 6;
     const step = 62;
@@ -139,12 +134,11 @@ function Procedural3DStage({
       }
     }
 
-    // Rain streaks for 'storm' mode
-    const rain = Array.from({ length: 70 }, () => ({
+    const snow = Array.from({ length: 75 }, () => ({
       x: Math.random() * 1400,
       y: Math.random() * 800,
-      len: 14 + Math.random() * 20,
-      speed: 9 + Math.random() * 8,
+      r: 0.9 + Math.random() * 1.8,
+      speed: 1.5 + Math.random() * 2.2,
     }));
 
     let raf = 0;
@@ -153,7 +147,6 @@ function Procedural3DStage({
       const h = canvas.clientHeight;
       ctx.clearRect(0, 0, w, h);
 
-      // Background atmospheric gradient
       const bgGrad = ctx.createRadialGradient(
         w * 0.5,
         h * 0.45,
@@ -162,15 +155,15 @@ function Procedural3DStage({
         h * 0.5,
         Math.max(w, h) * 0.72
       );
-      if (renderMode === 'storm') {
-        bgGrad.addColorStop(0, '#162436');
-        bgGrad.addColorStop(1, '#05070B');
+      if (renderMode === 'blizzard') {
+        bgGrad.addColorStop(0, '#162030');
+        bgGrad.addColorStop(1, '#07090d');
       } else if (renderMode === 'wireframe') {
-        bgGrad.addColorStop(0, '#10151E');
-        bgGrad.addColorStop(1, '#060709');
+        bgGrad.addColorStop(0, '#0e121a');
+        bgGrad.addColorStop(1, '#07090d');
       } else {
-        bgGrad.addColorStop(0, '#1A202B');
-        bgGrad.addColorStop(1, '#06070A');
+        bgGrad.addColorStop(0, '#151b26');
+        bgGrad.addColorStop(1, '#07090d');
       }
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
@@ -201,7 +194,6 @@ function Procedural3DStage({
         };
       });
 
-      // Warm interior core glow for The Dome in shaded & storm modes
       if (renderMode !== 'wireframe') {
         const core = ctx.createRadialGradient(
           w * 0.5,
@@ -211,14 +203,13 @@ function Procedural3DStage({
           h * 0.52,
           140 * zoom
         );
-        core.addColorStop(0, 'rgba(212, 148, 58, 0.34)');
-        core.addColorStop(0.55, 'rgba(168, 32, 38, 0.12)');
+        core.addColorStop(0, 'rgba(92, 138, 184, 0.28)');
+        core.addColorStop(0.55, 'rgba(184, 41, 47, 0.14)');
         core.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = core;
         ctx.fillRect(0, 0, w, h);
       }
 
-      // Draw edges
       for (let i = 0; i < edges.length; i += 1) {
         const [aIdx, bIdx] = edges[i];
         const a = projected[aIdx];
@@ -226,19 +217,16 @@ function Procedural3DStage({
         const isTerrain = aIdx >= gridStart || bIdx >= gridStart;
 
         if (isTerrain) {
-          ctx.strokeStyle =
-            renderMode === 'wireframe'
-              ? 'rgba(110, 140, 168, 0.14)'
-              : 'rgba(84, 108, 136, 0.18)';
+          ctx.strokeStyle = 'rgba(143, 163, 184, 0.14)';
           ctx.lineWidth = 0.8;
         } else if (renderMode === 'wireframe') {
-          ctx.strokeStyle = 'rgba(212, 148, 58, 0.72)';
+          ctx.strokeStyle = 'rgba(92, 138, 184, 0.78)';
           ctx.lineWidth = 1.1;
-        } else if (renderMode === 'storm') {
-          ctx.strokeStyle = 'rgba(155, 195, 232, 0.65)';
+        } else if (renderMode === 'blizzard') {
+          ctx.strokeStyle = 'rgba(205, 224, 245, 0.75)';
           ctx.lineWidth = 1.2;
         } else {
-          ctx.strokeStyle = 'rgba(232, 200, 142, 0.75)';
+          ctx.strokeStyle = 'rgba(230, 237, 245, 0.72)';
           ctx.lineWidth = 1.25;
         }
 
@@ -248,17 +236,14 @@ function Procedural3DStage({
         ctx.stroke();
       }
 
-      // Storm rain layer
-      if (renderMode === 'storm') {
-        ctx.strokeStyle = 'rgba(168, 198, 228, 0.25)';
-        ctx.lineWidth = 1;
-        for (const drop of rain) {
+      if (renderMode === 'blizzard') {
+        ctx.fillStyle = 'rgba(230, 237, 245, 0.42)';
+        for (const flake of snow) {
           ctx.beginPath();
-          ctx.moveTo(drop.x % w, drop.y % h);
-          ctx.lineTo((drop.x % w) - 3, (drop.y % h) + drop.len);
-          ctx.stroke();
-          drop.y += drop.speed;
-          drop.x -= 1.2;
+          ctx.arc(flake.x % w, flake.y % h, flake.r, 0, Math.PI * 2);
+          ctx.fill();
+          flake.y += flake.speed;
+          flake.x -= 0.9;
         }
       }
 
@@ -307,16 +292,16 @@ function Procedural3DStage({
 
       {/* Interactive 3D Viewport Controls Overlay */}
       <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1 p-1 bg-[#080A0E]/90 border border-[#252D3D]">
-          {(['shaded', 'wireframe', 'storm'] as ViewportRenderMode[]).map((mode) => (
+        <div className="pointer-events-auto flex items-center gap-1 p-1 bg-[#0e121a]/88 backdrop-blur-md border border-[rgba(165,195,225,0.15)]">
+          {(['shaded', 'wireframe', 'blizzard'] as ViewportRenderMode[]).map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => setRenderMode(mode)}
               className={`px-3 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 renderMode === mode
-                  ? 'bg-[#A82026] text-white'
-                  : 'text-[#9DA9BA] hover:text-white'
+                  ? 'bg-[#b8292f] text-white'
+                  : 'text-[#8fa3b8] hover:text-[#e6edf5]'
               }`}
             >
               {mode}
@@ -328,7 +313,7 @@ function Procedural3DStage({
           <button
             type="button"
             onClick={() => setAutoRotate((v) => !v)}
-            className="px-3 py-1.5 bg-[#080A0E]/90 hover:bg-[#141923] border border-[#252D3D] text-xs text-[#C7D0DD] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 bg-[#0e121a]/88 backdrop-blur-md hover:bg-[#151b26] border border-[rgba(165,195,225,0.15)] text-xs text-[#e6edf5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {autoRotate ? 'Pause Orbit' : 'Auto Orbit'}
           </button>
@@ -337,7 +322,7 @@ function Procedural3DStage({
             onClick={() => {
               rotRef.current = { yaw: 0.55, pitch: 0.34, zoom: 1 };
             }}
-            className="p-1.5 bg-[#080A0E]/90 hover:bg-[#141923] border border-[#252D3D] text-[#C7D0DD] transition-colors cursor-pointer"
+            className="p-1.5 bg-[#0e121a]/88 backdrop-blur-md hover:bg-[#151b26] border border-[rgba(165,195,225,0.15)] text-[#e6edf5] transition-colors cursor-pointer"
             title="Reset Camera"
             aria-label="Reset 3D camera"
           >
@@ -347,9 +332,9 @@ function Procedural3DStage({
       </div>
 
       {/* Bottom Guidance & Attach Live URL Prompt */}
-      <div className="absolute bottom-4 left-4 right-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#080A0E]/90 border border-[#232B3A] px-4 py-3">
-        <div className="text-xs text-[#9DA9BA]">
-          <span className="text-[#D4943A] font-medium">
+      <div className="absolute bottom-4 left-4 right-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0e121a]/88 backdrop-blur-md border border-[rgba(165,195,225,0.15)] px-4 py-3">
+        <div className="text-xs text-[#8fa3b8]">
+          <span className="text-[#5c8ab8] font-medium">
             Interactive 3D Fallback Stage
           </span>
           <span className="mx-2" aria-hidden="true">
@@ -363,9 +348,9 @@ function Procedural3DStage({
         <button
           type="button"
           onClick={onAttachUrl}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#161B26] hover:bg-[#1F2736] border border-[#2F3A4E] text-xs font-medium text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#151b26] hover:bg-[#1e2636] border border-[rgba(165,195,225,0.15)] text-xs font-medium text-[#e6edf5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4943A]" />
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#5c8ab8]" />
           <span>Attach Live URL</span>
         </button>
       </div>
@@ -424,7 +409,7 @@ export function InteractiveViewportModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4 lg:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#07090d]/85 backdrop-blur-sm p-0 sm:p-4 lg:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="viewport-modal-title"
@@ -434,23 +419,23 @@ export function InteractiveViewportModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative flex flex-col bg-[#080A0E] border border-[#283142] shadow-2xl overflow-hidden ${
+            className={`relative flex flex-col bg-[#0e121a] border border-[rgba(165,195,225,0.15)] shadow-2xl overflow-hidden ${
               isFullscreen
                 ? 'w-full h-full'
                 : 'w-full h-full sm:h-[88vh] sm:max-w-7xl'
             }`}
           >
             {/* Tactical Corner Brackets */}
-            <span className="pointer-events-none absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#A82026] z-20" />
-            <span className="pointer-events-none absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#6E8CA8] z-20" />
-            <span className="pointer-events-none absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-[#6E8CA8] z-20" />
-            <span className="pointer-events-none absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-[#A82026] z-20" />
+            <span className="pointer-events-none absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#b8292f] z-20" />
+            <span className="pointer-events-none absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#5c8ab8] z-20" />
+            <span className="pointer-events-none absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-[#5c8ab8] z-20" />
+            <span className="pointer-events-none absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-[#b8292f] z-20" />
 
             {/* Modal HUD Header */}
-            <div className="px-4 sm:px-6 py-3.5 bg-[#0C0F16] border-b border-[#1E2532] flex flex-wrap items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 py-3 bg-[#0e121a]/95 backdrop-blur-md border-b border-[rgba(165,195,225,0.15)] flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs text-[#8A98AC]">
-                  <span className="font-mono text-[#D4943A] tabular-nums">
+                <div className="flex items-center gap-2 text-xs text-[#8fa3b8]">
+                  <span className="font-mono text-[#5c8ab8] tabular-nums">
                     Exhibit {String(Math.max(currentIndex, 0) + 1).padStart(2, '0')}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -464,7 +449,7 @@ export function InteractiveViewportModal({
                 </div>
                 <h2
                   id="viewport-modal-title"
-                  className="mt-0.5 font-display text-lg sm:text-xl font-bold text-white truncate"
+                  className="mt-0.5 font-display text-lg sm:text-xl font-bold text-[#e6edf5] truncate"
                 >
                   {project.title}
                 </h2>
@@ -472,7 +457,7 @@ export function InteractiveViewportModal({
 
               <div className="flex items-center gap-2 shrink-0">
                 {projects.length > 1 && (
-                  <div className="flex items-center border border-[#232B3A] bg-[#090B10]">
+                  <div className="flex items-center border border-[rgba(165,195,225,0.15)] bg-[#151b26]">
                     <button
                       type="button"
                       onClick={() =>
@@ -482,7 +467,7 @@ export function InteractiveViewportModal({
                           ]
                         )
                       }
-                      className="p-2 text-[#9DA9BA] hover:text-white hover:bg-[#141924] transition-colors cursor-pointer"
+                      className="p-2 text-[#8fa3b8] hover:text-[#e6edf5] hover:bg-[#1c2433] transition-colors cursor-pointer"
                       title="Previous Project"
                       aria-label="Previous project"
                     >
@@ -495,7 +480,7 @@ export function InteractiveViewportModal({
                           projects[(currentIndex + 1) % projects.length]
                         )
                       }
-                      className="p-2 text-[#9DA9BA] hover:text-white hover:bg-[#141924] border-l border-[#232B3A] transition-colors cursor-pointer"
+                      className="p-2 text-[#8fa3b8] hover:text-[#e6edf5] hover:bg-[#1c2433] border-l border-[rgba(165,195,225,0.15)] transition-colors cursor-pointer"
                       title="Next Project"
                       aria-label="Next project"
                     >
@@ -509,7 +494,7 @@ export function InteractiveViewportModal({
                     href={project.liveAppUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#141923] hover:bg-[#1D2433] border border-[#2A3346] text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#151b26] hover:bg-[#1e2636] border border-[rgba(165,195,225,0.15)] text-xs font-medium text-[#e6edf5] transition-colors whitespace-nowrap shrink-0"
                   >
                     <span>Open in New Tab</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -519,7 +504,7 @@ export function InteractiveViewportModal({
                 <button
                   type="button"
                   onClick={() => setIsFullscreen((f) => !f)}
-                  className="hidden sm:inline-flex p-2 bg-[#141923] hover:bg-[#1D2433] border border-[#2A3346] text-[#B8C4D4] hover:text-white transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex p-2 bg-[#151b26] hover:bg-[#1e2636] border border-[rgba(165,195,225,0.15)] text-[#8fa3b8] hover:text-[#e6edf5] transition-colors cursor-pointer"
                   title={isFullscreen ? 'Exit Fullscreen' : 'Expand Theater Mode'}
                   aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand theater mode'}
                 >
@@ -533,7 +518,7 @@ export function InteractiveViewportModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#A82026] hover:bg-[#BF262D] text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#b8292f] hover:bg-[#cc3138] text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <X className="w-4 h-4" />
                   <span>Close</span>
@@ -542,16 +527,16 @@ export function InteractiveViewportModal({
             </div>
 
             {/* Interactive Viewport Canvas / Iframe Area */}
-            <div className="relative flex-1 bg-[#050608] overflow-hidden">
+            <div className="relative flex-1 bg-[#07090d] overflow-hidden">
               {hasLiveUrl ? (
                 <>
                   {!iframeLoaded && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#06070A] text-center p-6 z-10">
-                      <div className="w-8 h-8 border-2 border-[#2A3447] border-t-[#D4943A] rounded-full animate-spin" />
-                      <p className="mt-4 text-sm text-[#B8C4D4]">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#07090d] text-center p-6 z-10">
+                      <div className="w-8 h-8 border-2 border-[rgba(165,195,225,0.15)] border-t-[#5c8ab8] rounded-full animate-spin" />
+                      <p className="mt-4 text-sm text-[#e6edf5]">
                         Loading interactive scene from external host...
                       </p>
-                      <p className="mt-1 text-xs font-mono text-[#707E94] max-w-md truncate">
+                      <p className="mt-1 text-xs font-mono text-[#8fa3b8] max-w-md truncate">
                         {project.liveAppUrl}
                       </p>
                     </div>
@@ -562,7 +547,7 @@ export function InteractiveViewportModal({
                     onLoad={() => setIframeLoaded(true)}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; xr-spatial-tracking; fullscreen"
                     allowFullScreen
-                    className="w-full h-full border-0 bg-[#050608]"
+                    className="w-full h-full border-0 bg-[#07090d]"
                   />
                 </>
               ) : (

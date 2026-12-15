@@ -15,17 +15,13 @@ export const GOOGLE_SHEET_CSV_URL = '';
 /**
  * ATMOSPHERIC AUDIO CONFIGURATION
  * -------------------------------------------------------------------------
- * Drop your custom Max Payne-style melancholic cello/piano MP3 into:
- *   public/audio/noir-theme.mp3
- * It will resolve at /audio/noir-theme.mp3 automatically.
+ * Serves the custom Max Payne-style melancholic cello/strings theme MP3
+ * stored in public/assets/aistudio/.audionoir-theme.mp3_b14b03fb.mp3.
  */
 export const AUDIO_CONFIG = {
-  themePath: '/audio/noir-theme.mp3',
-  defaultVolume: 0.45,
+  themePath: '/assets/aistudio/.audionoir-theme.mp3_b14b03fb.mp3',
+  defaultVolume: 0.7,
 };
-
-export const HERO_ATELIER_IMAGE =
-  '/src/assets/images/hero_noir_atelier_1797331564209.jpg';
 
 /**
  * CLEAN FALLBACK PORTFOLIO DATA

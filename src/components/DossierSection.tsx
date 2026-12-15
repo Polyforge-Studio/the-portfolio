@@ -36,45 +36,45 @@ export function DossierSection({ onOpenAdmin }: DossierSectionProps) {
     <>
       <section
         id="dossier"
-        className="py-16 sm:py-20 border-t border-[#1A202B] bg-[#07090D]"
+        className="py-12 sm:py-16 border-t border-[rgba(165,195,225,0.15)] bg-[#0e121a]"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono text-[#D4943A]">Operative Dossier</p>
+            <p className="text-xs font-mono text-[#5c8ab8]">Operative Dossier</p>
             <h2
-              className="mt-2 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white"
+              className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#e6edf5]"
               style={{ textWrap: 'balance' }}
             >
               Pipeline &amp; Technical Disciplines
             </h2>
-            <p className="mt-3 text-sm sm:text-base text-[#9DA9BA] leading-relaxed">
+            <p className="mt-2.5 text-sm sm:text-base text-[#8fa3b8] leading-relaxed">
               Every asset and scene is authored with production topology,
               physically grounded shaders, and low-latency web delivery.
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
             {disciplines.map((item) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.index}
-                  className="p-6 bg-[#0B0E14] border border-[#1E2532] flex flex-col justify-between"
+                  className="p-5 bg-[#151b26] border border-[rgba(165,195,225,0.15)] flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-center justify-between text-xs font-mono text-[#6E8CA8]">
+                    <div className="flex items-center justify-between text-xs font-mono text-[#8fa3b8]">
                       <span>{item.index}</span>
-                      <Icon className="w-4 h-4 text-[#D4943A]" />
+                      <Icon className="w-4 h-4 text-[#5c8ab8]" />
                     </div>
-                    <h3 className="mt-4 font-display text-xl font-bold text-white">
+                    <h3 className="mt-3 font-display text-xl font-bold text-[#e6edf5]">
                       {item.title}
                     </h3>
-                    <p className="mt-3 text-sm text-[#9DA9BA] leading-relaxed">
+                    <p className="mt-2.5 text-sm text-[#8fa3b8] leading-relaxed">
                       {item.detail}
                     </p>
                   </div>
 
-                  <p className="mt-6 pt-4 border-t border-[#171D28] text-xs text-[#7D8B9F]">
+                  <p className="mt-5 pt-3.5 border-t border-[rgba(165,195,225,0.12)] text-xs text-[#8fa3b8]">
                     {item.stack}
                   </p>
                 </div>
@@ -84,10 +84,10 @@ export function DossierSection({ onOpenAdmin }: DossierSectionProps) {
         </div>
       </section>
 
-      <footer className="py-8 border-t border-[#1A202B] bg-[#050608]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#7D8B9F]">
+      <footer className="py-7 border-t border-[rgba(165,195,225,0.15)] bg-[#07090d]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#8fa3b8]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[#D2DAE6] font-medium">Aayan JF</span>
+            <span className="text-[#e6edf5] font-medium">Aayan JF</span>
             <span aria-hidden="true">·</span>
             <span>3D Designer, Modeler &amp; Interactive Web Developer</span>
             <span aria-hidden="true">·</span>
@@ -97,7 +97,7 @@ export function DossierSection({ onOpenAdmin }: DossierSectionProps) {
           <div className="flex items-center gap-5">
             <a
               href="mailto:aayanjaleelfarooqyi@gmail.com"
-              className="inline-flex items-center gap-1.5 text-[#9DA9BA] hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-[#8fa3b8] hover:text-[#e6edf5] transition-colors"
             >
               <Mail className="w-3.5 h-3.5" />
               <span>Contact</span>
@@ -105,7 +105,7 @@ export function DossierSection({ onOpenAdmin }: DossierSectionProps) {
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="text-[#9DA9BA] hover:text-[#D4943A] transition-colors cursor-pointer"
+              className="text-[#8fa3b8] hover:text-[#5c8ab8] transition-colors cursor-pointer"
             >
               Studio Admin
             </button>

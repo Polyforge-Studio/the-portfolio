@@ -1,40 +1,404 @@
 import { AUDIO_CONFIG } from '../config/portfolioConfig';
 
 export interface NoirAudioState {
-  initialized: boolean;
+  isPlaying: boolean;
   isMuted: boolean;
+  isDucked: boolean;
   volume: number;
-  rainEnabled: boolean;
-  musicEnabled: boolean;
-  customTrackAvailable: boolean;
+  sourcePath: string;
+  errorMessage: string | null;
 }
 
+const AUDIO_SOURCES = Array.from(
+  new Set(
+    [
+      AUDIO_CONFIG.themePath.trim(),
+      AUDIO_CONFIG.themePath.startsWith('/')
+        ? `.${AUDIO_CONFIG.themePath.trim()}`
+        : `./${AUDIO_CONFIG.themePath.trim()}`,
+    ].filter(Boolean)
+  )
+);
+
 /**
- * Atmospheric Neo-Noir Audio Engine
- * -------------------------------------------------------------------------
- * 1. Checks if /audio/noir-theme.mp3 exists with an audio/* content-type
- *    so Vite's SPA HTML fallback never triggers a console media error.
- * 2. Synthesizes continuous rain ambience via Web Audio API filtered pink noise
- *    with zero external file dependencies.
- * 3. Provides a subtle melancholic D-minor cello/piano pad fallback when
- *    no custom MP3 file has been added yet.
+ * Direct HTML5 <audio> player for the uploaded noir theme MP3.
+ * - Attempts unmuted autoplay immediately on page load (unlocks on first
+ *   interaction anywhere if blocked by browser policy).
+ * - Automatically fades out and mutes/pauses whenever a project viewport modal,
+ *   iframe experience, or video opens, and smoothly fades back in to the
+ *   user's saved volume when closed (respecting manual mute).
  */
 class NoirAudioEngine {
-  private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
-  private rainGain: GainNode | null = null;
-  private padGain: GainNode | null = null;
   private audioEl: HTMLAudioElement | null = null;
-  private mediaSource: MediaElementAudioSourceNode | null = null;
-  private padInterval: number | null = null;
-  private padNodes: AudioNode[] = [];
-  private customTrackAvailable = false;
-  private initialized = false;
-  private isMuted = true;
-  private volume = AUDIO_CONFIG.defaultVolume;
-  private rainEnabled = true;
-  private musicEnabled = true;
+  private sourceIndex = 0;
+  private isPlaying = false;
+  private isMuted = false;
+  private userVolume = AUDIO_CONFIG.defaultVolume;
+  private errorMessage: string | null = null;
+  private awaitingGestureUnlock = false;
+  private userExplicitlyMuted = false;
+  private unlockListenersAttached = false;
+
+  // Automatic ducking/muting state for active project modals, iframes & videos
+  private experienceOpen = false;
+  private activeVideos = new Set<HTMLVideoElement>();
+  private isDucked = false;
+  private resumeAfterDucking = false;
+  private fadeTimer: number | null = null;
+
   private listeners = new Set<(state: NoirAudioState) => void>();
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      this.initHtml5Audio();
+      this.attachVideoListeners();
+    }
+  }
+
+  private initHtml5Audio() {
+    const audio = new Audio();
+    audio.src = AUDIO_SOURCES[0];
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = AUDIO_CONFIG.defaultVolume;
+    audio.muted = false;
+
+    audio.addEventListener('play', () => {
+      this.errorMessage = null;
+      if (!this.isDucked) {
+        this.isPlaying = !audio.muted;
+        this.emit();
+      }
+    });
+
+    audio.addEventListener('playing', () => {
+      this.errorMessage = null;
+      if (!this.isDucked) {
+        this.isPlaying = !audio.muted;
+        this.emit();
+      }
+    });
+
+    audio.addEventListener('pause', () => {
+      this.isPlaying = false;
+      this.emit();
+    });
+
+    audio.addEventListener('volumechange', () => {
+      // Do not overwrite userVolume during automated fade-out / fade-in ramps
+      if (!this.isDucked && this.fadeTimer === null) {
+        this.isMuted = audio.muted;
+        this.isPlaying = !audio.paused && !audio.muted;
+        this.emit();
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      const code = audio.error?.code;
+      const msg =
+        audio.error?.message || `Media error code ${code ?? 'unknown'}`;
+      const failedSrc = AUDIO_SOURCES[this.sourceIndex];
+      console.error(
+        `[NoirAudio] Failed to load "${failedSrc}": ${msg}`,
+        audio.error
+      );
+
+      if (this.sourceIndex + 1 < AUDIO_SOURCES.length) {
+        this.sourceIndex += 1;
+        const nextSrc = AUDIO_SOURCES[this.sourceIndex];
+        console.warn(`[NoirAudio] Retrying relative path "${nextSrc}"`);
+        audio.src = nextSrc;
+        audio.load();
+        if (!this.userExplicitlyMuted && !this.isDucked) {
+          this.attemptAutoplayOnLoad();
+        }
+        this.emit();
+        return;
+      }
+
+      this.isPlaying = false;
+      this.errorMessage = `Unable to load audio (${msg})`;
+      this.emit();
+    });
+
+    this.audioEl = audio;
+    this.attemptAutoplayOnLoad();
+  }
+
+  private attachVideoListeners() {
+    if (typeof document === 'undefined') return;
+
+    const handleVideoPlay = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLVideoElement) {
+        this.activeVideos.add(target);
+        this.syncDuckState();
+      }
+    };
+
+    const handleVideoStop = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLVideoElement && this.activeVideos.has(target)) {
+        this.activeVideos.delete(target);
+        this.syncDuckState();
+      }
+    };
+
+    document.addEventListener('play', handleVideoPlay, true);
+    document.addEventListener('pause', handleVideoStop, true);
+    document.addEventListener('ended', handleVideoStop, true);
+  }
+
+  private clearFade() {
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+  }
+
+  private attemptAutoplayOnLoad() {
+    if (!this.audioEl || this.userExplicitlyMuted || this.isDucked) return;
+
+    const targetVolume =
+      this.userVolume > 0 ? this.userVolume : AUDIO_CONFIG.defaultVolume;
+    this.audioEl.muted = false;
+    this.audioEl.volume = targetVolume;
+
+    const playPromise = this.audioEl.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (this.isDucked || this.userExplicitlyMuted) return;
+          this.awaitingGestureUnlock = false;
+          this.isMuted = false;
+          this.isPlaying = true;
+          this.removeUnlockListeners();
+          this.emit();
+        })
+        .catch(() => {
+          // Browser blocked unmuted autoplay on initial load:
+          // prime muted stream if permitted and unlock immediately on first interaction.
+          if (!this.audioEl || this.userExplicitlyMuted) return;
+          this.awaitingGestureUnlock = true;
+          this.isMuted = true;
+          this.isPlaying = false;
+          this.audioEl.muted = true;
+          this.audioEl.play().catch(() => {
+            // Even muted autoplay blocked until first gesture; handled by unlock listeners.
+          });
+          this.attachUnlockListeners();
+          this.emit();
+        });
+    }
+  }
+
+  private handleGlobalUnlockGesture = (event: Event) => {
+    if (
+      !this.audioEl ||
+      this.userExplicitlyMuted ||
+      !this.awaitingGestureUnlock ||
+      this.isDucked
+    ) {
+      if (this.userExplicitlyMuted) {
+        this.removeUnlockListeners();
+      }
+      return;
+    }
+
+    // Let the corner HUD mute/unmute button or slider handle its own click/drag cleanly
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.('[data-audio-hud]')) {
+      return;
+    }
+
+    this.unlockPlaybackSynchronously();
+  };
+
+  private attachUnlockListeners() {
+    if (this.unlockListenersAttached || typeof window === 'undefined') return;
+    this.unlockListenersAttached = true;
+    window.addEventListener('pointerdown', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.addEventListener('click', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.addEventListener('keydown', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.addEventListener('touchstart', this.handleGlobalUnlockGesture, {
+      capture: true,
+      passive: true,
+    });
+  }
+
+  private removeUnlockListeners() {
+    if (!this.unlockListenersAttached || typeof window === 'undefined') return;
+    this.unlockListenersAttached = false;
+    window.removeEventListener('pointerdown', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.removeEventListener('click', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.removeEventListener('keydown', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+    window.removeEventListener('touchstart', this.handleGlobalUnlockGesture, {
+      capture: true,
+    });
+  }
+
+  private unlockPlaybackSynchronously() {
+    if (!this.audioEl) return;
+
+    this.clearFade();
+    this.removeUnlockListeners();
+    this.awaitingGestureUnlock = false;
+    this.userExplicitlyMuted = false;
+    this.errorMessage = null;
+
+    const targetVolume =
+      this.userVolume > 0 ? this.userVolume : AUDIO_CONFIG.defaultVolume;
+    this.userVolume = targetVolume;
+    this.isMuted = false;
+
+    this.audioEl.muted = false;
+    this.audioEl.volume = targetVolume;
+    const playPromise = this.audioEl.play();
+    this.isPlaying = true;
+    this.emit();
+
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err) => {
+        console.error('[NoirAudio] HTML5 audio play() rejected:', err);
+        this.isPlaying = false;
+        this.isMuted = true;
+        this.errorMessage = err?.message || 'Playback blocked by browser';
+        this.emit();
+      });
+    }
+  }
+
+  /**
+   * Called by the application whenever a project experience / iframe modal opens or closes.
+   */
+  public setExperienceOpen(open: boolean): void {
+    if (this.experienceOpen === open) return;
+    this.experienceOpen = open;
+    this.syncDuckState();
+  }
+
+  private syncDuckState() {
+    const shouldDuck = this.experienceOpen || this.activeVideos.size > 0;
+    if (shouldDuck && !this.isDucked) {
+      this.duckAudio();
+    } else if (!shouldDuck && this.isDucked) {
+      this.unduckAudio();
+    }
+  }
+
+  private duckAudio() {
+    this.clearFade();
+    this.isDucked = true;
+
+    // Remember whether background music should resume automatically when closed:
+    // true if the user had NOT manually muted (even if awaiting initial unlock,
+    // because clicking to launch a project counts as page interaction).
+    this.resumeAfterDucking = !this.userExplicitlyMuted;
+    this.removeUnlockListeners();
+    this.awaitingGestureUnlock = false;
+
+    // Immediately reflect muted state on the corner icon while fading smoothly
+    this.isMuted = true;
+    this.isPlaying = false;
+    this.emit();
+
+    if (!this.audioEl) return;
+    const audio = this.audioEl;
+
+    if (audio.paused || audio.muted || audio.volume <= 0.01) {
+      audio.pause();
+      audio.muted = true;
+      return;
+    }
+
+    const startVolume = audio.volume;
+    const steps = 12;
+    const stepMs = 28; // ~336ms smooth fade-out
+    let step = 0;
+
+    this.fadeTimer = window.setInterval(() => {
+      step += 1;
+      const progress = step / steps;
+      const nextVol = Math.max(0, startVolume * (1 - progress));
+      audio.volume = nextVol;
+
+      if (step >= steps) {
+        this.clearFade();
+        audio.pause();
+        audio.muted = true;
+        audio.volume = this.userVolume;
+      }
+    }, stepMs);
+  }
+
+  private unduckAudio() {
+    this.clearFade();
+    this.isDucked = false;
+
+    if (this.userExplicitlyMuted || !this.resumeAfterDucking) {
+      this.resumeAfterDucking = false;
+      this.isMuted = true;
+      this.isPlaying = false;
+      this.emit();
+      return;
+    }
+
+    this.resumeAfterDucking = false;
+    if (!this.audioEl) return;
+    const audio = this.audioEl;
+
+    const targetVolume =
+      this.userVolume > 0 ? this.userVolume : AUDIO_CONFIG.defaultVolume;
+    this.userVolume = targetVolume;
+
+    audio.volume = 0.01;
+    audio.muted = false;
+    this.isMuted = false;
+    this.isPlaying = true;
+    this.emit();
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err) => {
+        console.error('[NoirAudio] Resume after experience failed:', err);
+        this.clearFade();
+        this.isPlaying = false;
+        this.isMuted = true;
+        this.emit();
+      });
+    }
+
+    const steps = 16;
+    const stepMs = 32; // ~512ms smooth fade-in back to saved volume
+    let step = 0;
+
+    this.fadeTimer = window.setInterval(() => {
+      if (!this.isPlaying || this.isMuted || this.isDucked) {
+        this.clearFade();
+        return;
+      }
+      step += 1;
+      const progress = step / steps;
+      audio.volume = Math.min(targetVolume, targetVolume * progress);
+
+      if (step >= steps) {
+        audio.volume = targetVolume;
+        this.clearFade();
+      }
+    }, stepMs);
+  }
 
   public subscribe(listener: (state: NoirAudioState) => void): () => void {
     this.listeners.add(listener);
@@ -46,12 +410,12 @@ class NoirAudioEngine {
 
   public getState(): NoirAudioState {
     return {
-      initialized: this.initialized,
+      isPlaying: this.isPlaying,
       isMuted: this.isMuted,
-      volume: this.volume,
-      rainEnabled: this.rainEnabled,
-      musicEnabled: this.musicEnabled,
-      customTrackAvailable: this.customTrackAvailable,
+      isDucked: this.isDucked,
+      volume: this.userVolume,
+      sourcePath: AUDIO_SOURCES[this.sourceIndex] ?? AUDIO_CONFIG.themePath,
+      errorMessage: this.errorMessage,
     };
   }
 
@@ -60,259 +424,105 @@ class NoirAudioEngine {
     this.listeners.forEach((cb) => cb(snapshot));
   }
 
-  public async initializeAndPlay(startMuted = false): Promise<void> {
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
+  /**
+   * Ensures audio is playing if autoplay was blocked, without interrupting
+   * an active unmuted stream or overriding an explicit manual mute.
+   */
+  public unlockIfNeeded(): void {
+    if (!this.audioEl || this.userExplicitlyMuted || this.isDucked) return;
 
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = startMuted ? 0 : this.volume;
-        this.masterGain.connect(this.ctx.destination);
-
-        this.setupRainAmbience();
-        await this.setupThemeTrackOrFallback();
-      }
+    if (
+      this.awaitingGestureUnlock ||
+      this.audioEl.paused ||
+      this.audioEl.muted
+    ) {
+      this.unlockPlaybackSynchronously();
     }
+  }
 
-    if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume().catch(() => {});
+  public playFromUserGesture(): void {
+    this.userExplicitlyMuted = false;
+    this.isDucked = false;
+    this.resumeAfterDucking = false;
+    this.unlockPlaybackSynchronously();
+  }
+
+  /**
+   * Corner toggle handler: explicitly calls audioElement.play() inside the
+   * user click handler when unmuting, or pauses/mutes cleanly.
+   */
+  public toggleFromUserGesture(): void {
+    if (!this.audioEl) return;
+
+    this.clearFade();
+    this.removeUnlockListeners();
+    this.awaitingGestureUnlock = false;
+
+    if (this.audioEl.paused || this.audioEl.muted || this.isMuted) {
+      this.playFromUserGesture();
+    } else {
+      this.userExplicitlyMuted = true;
+      this.resumeAfterDucking = false;
+      this.audioEl.pause();
+      this.audioEl.muted = true;
+      this.isMuted = true;
+      this.isPlaying = false;
+      this.emit();
     }
+  }
 
-    this.initialized = true;
-    this.isMuted = startMuted;
-    this.applyGains();
-
-    if (this.audioEl && this.customTrackAvailable && !startMuted && this.musicEnabled) {
-      this.audioEl.play().catch(() => {});
+  public stayMuted(): void {
+    this.clearFade();
+    this.removeUnlockListeners();
+    this.awaitingGestureUnlock = false;
+    this.userExplicitlyMuted = true;
+    this.resumeAfterDucking = false;
+    this.isMuted = true;
+    this.isPlaying = false;
+    if (this.audioEl) {
+      this.audioEl.muted = true;
+      this.audioEl.pause();
     }
-
     this.emit();
   }
 
-  private setupRainAmbience() {
-    if (!this.ctx || !this.masterGain) return;
+  public setVolume(value: number): void {
+    const clamped = Math.max(0, Math.min(1, value));
+    this.userVolume = clamped;
+    this.clearFade();
+    this.removeUnlockListeners();
+    this.awaitingGestureUnlock = false;
 
-    const bufferSize = this.ctx.sampleRate * 3;
-    const buffer = this.ctx.createBuffer(2, bufferSize, this.ctx.sampleRate);
+    if (!this.audioEl) return;
 
-    // Generate warm pink noise for steady urban rainfall
-    for (let ch = 0; ch < 2; ch += 1) {
-      const output = buffer.getChannelData(ch);
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < bufferSize; i += 1) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.99886 * b0 + white * 0.0555179;
-        b1 = 0.99332 * b1 + white * 0.0750759;
-        b2 = 0.96900 * b2 + white * 0.1538520;
-        b3 = 0.86650 * b3 + white * 0.3104856;
-        b4 = 0.55000 * b4 + white * 0.5329522;
-        b5 = -0.7616 * b5 - white * 0.0168980;
-        output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
-        b6 = white * 0.115926;
+    this.audioEl.volume = clamped;
+    if (clamped > 0) {
+      this.userExplicitlyMuted = false;
+      this.isDucked = false;
+      this.resumeAfterDucking = false;
+      if (this.audioEl.muted || this.audioEl.paused) {
+        this.audioEl.muted = false;
+        this.isMuted = false;
+        this.isPlaying = true;
+        this.audioEl.play().catch((err) => {
+          console.error('[NoirAudio] Volume change play() error:', err);
+        });
       }
-    }
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.loop = true;
-
-    const bandpass = this.ctx.createBiquadFilter();
-    bandpass.type = 'bandpass';
-    bandpass.frequency.value = 950;
-    bandpass.Q.value = 0.45;
-
-    const lowshelf = this.ctx.createBiquadFilter();
-    lowshelf.type = 'lowshelf';
-    lowshelf.frequency.value = 240;
-    lowshelf.gain.value = 4;
-
-    this.rainGain = this.ctx.createGain();
-    this.rainGain.gain.value = this.rainEnabled ? 0.52 : 0;
-
-    noise.connect(bandpass);
-    bandpass.connect(lowshelf);
-    lowshelf.connect(this.rainGain);
-    this.rainGain.connect(this.masterGain);
-    noise.start();
-  }
-
-  private async setupThemeTrackOrFallback(): Promise<void> {
-    // Check cleanly if /audio/noir-theme.mp3 exists and is actually an audio file
-    try {
-      const response = await fetch(AUDIO_CONFIG.themePath, { method: 'HEAD' });
-      const contentType = response.headers.get('content-type') || '';
-      if (response.ok && contentType.startsWith('audio/')) {
-        this.customTrackAvailable = true;
-        this.audioEl = new Audio(AUDIO_CONFIG.themePath);
-        this.audioEl.loop = true;
-        this.audioEl.preload = 'auto';
-
-        if (this.ctx && this.masterGain) {
-          this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
-          this.padGain = this.ctx.createGain();
-          this.padGain.gain.value = this.musicEnabled ? 0.85 : 0;
-          this.mediaSource.connect(this.padGain);
-          this.padGain.connect(this.masterGain);
-        }
-        return;
-      }
-    } catch {
-      // Fall back to synthesized noir strings/piano drone
-    }
-
-    this.customTrackAvailable = false;
-    this.setupProceduralNoirPad();
-  }
-
-  private setupProceduralNoirPad() {
-    if (!this.ctx || !this.masterGain) return;
-
-    this.padGain = this.ctx.createGain();
-    this.padGain.gain.value = this.musicEnabled ? 0.22 : 0;
-
-    const lowpass = this.ctx.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.value = 520;
-    lowpass.Q.value = 0.7;
-
-    this.padGain.connect(lowpass);
-    lowpass.connect(this.masterGain);
-
-    // Deep melancholic cello-like D minor chord progression (D2, A2, F3, C3)
-    const progression = [
-      [73.42, 110.0, 174.61], // Dm
-      [65.41, 98.0, 155.56],  // Cm
-      [58.27, 87.31, 146.83], // Bbmaj
-      [55.0, 82.41, 138.59],  // A7sus
-    ];
-    let step = 0;
-
-    const triggerChord = () => {
-      if (!this.ctx || !this.padGain) return;
-      const now = this.ctx.currentTime;
-      const freqs = progression[step % progression.length];
-      step += 1;
-
-      freqs.forEach((freq, idx) => {
-        if (!this.ctx || !this.padGain) return;
-        const osc = this.ctx.createOscillator();
-        const noteGain = this.ctx.createGain();
-
-        osc.type = idx === 0 ? 'sawtooth' : 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.detune.setValueAtTime((idx - 1) * 4, now);
-
-        noteGain.gain.setValueAtTime(0.0001, now);
-        noteGain.gain.exponentialRampToValueAtTime(idx === 0 ? 0.22 : 0.14, now + 1.8);
-        noteGain.gain.exponentialRampToValueAtTime(0.0001, now + 7.2);
-
-        osc.connect(noteGain);
-        noteGain.connect(this.padGain);
-
-        osc.start(now);
-        osc.stop(now + 7.4);
-        this.padNodes.push(osc, noteGain);
-      });
-    };
-
-    triggerChord();
-    this.padInterval = window.setInterval(triggerChord, 7000);
-  }
-
-  private applyGains() {
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const targetMaster = this.isMuted ? 0 : this.volume;
-
-    this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.08);
-
-    if (this.rainGain) {
-      this.rainGain.gain.setTargetAtTime(
-        this.rainEnabled ? 0.52 : 0,
-        now,
-        0.08
-      );
-    }
-    if (this.padGain) {
-      const musicLevel = this.customTrackAvailable ? 0.85 : 0.22;
-      this.padGain.gain.setTargetAtTime(
-        this.musicEnabled ? musicLevel : 0,
-        now,
-        0.12
-      );
-    }
-  }
-
-  public async toggleMute(): Promise<void> {
-    if (!this.initialized) {
-      await this.initializeAndPlay(false);
-      return;
-    }
-
-    if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume().catch(() => {});
-    }
-
-    this.isMuted = !this.isMuted;
-    this.applyGains();
-
-    if (this.audioEl && this.customTrackAvailable) {
-      if (this.isMuted || !this.musicEnabled) {
-        this.audioEl.pause();
-      } else {
-        this.audioEl.play().catch(() => {});
-      }
-    }
-
-    this.emit();
-  }
-
-  public setVolume(value: number) {
-    this.volume = Math.max(0, Math.min(1, value));
-    if (this.volume > 0 && this.isMuted && this.initialized) {
-      this.isMuted = false;
-      if (this.audioEl && this.customTrackAvailable && this.musicEnabled) {
-        this.audioEl.play().catch(() => {});
-      }
-    }
-    this.applyGains();
-    this.emit();
-  }
-
-  public toggleRain() {
-    this.rainEnabled = !this.rainEnabled;
-    this.applyGains();
-    this.emit();
-  }
-
-  public toggleMusic() {
-    this.musicEnabled = !this.musicEnabled;
-    this.applyGains();
-    if (this.audioEl && this.customTrackAvailable) {
-      if (!this.musicEnabled || this.isMuted) {
-        this.audioEl.pause();
-      } else if (this.initialized) {
-        this.audioEl.play().catch(() => {});
-      }
+    } else {
+      this.userExplicitlyMuted = true;
+      this.resumeAfterDucking = false;
+      this.audioEl.muted = true;
+      this.isMuted = true;
+      this.isPlaying = false;
     }
     this.emit();
   }
 
   public dispose() {
-    if (this.padInterval !== null) {
-      window.clearInterval(this.padInterval);
-      this.padInterval = null;
-    }
+    this.clearFade();
+    this.removeUnlockListeners();
     if (this.audioEl) {
       this.audioEl.pause();
-    }
-    if (this.ctx) {
-      this.ctx.close().catch(() => {});
     }
   }
 }

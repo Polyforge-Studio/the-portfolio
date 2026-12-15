@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { SlidersHorizontal } from 'lucide-react';
 import {
   DEFAULT_PROJECTS,
@@ -12,6 +13,7 @@ import type {
 } from './types/portfolio';
 import { parseGoogleSheetCsv } from './utils/csvParser';
 import { noirAudio } from './utils/noirAudioEngine';
+import { SnowOverlay } from './components/SnowOverlay';
 import { CaseFileIntro } from './components/CaseFileIntro';
 import { TopBar } from './components/TopBar';
 import { TacticalHero } from './components/TacticalHero';
@@ -83,7 +85,7 @@ export default function App() {
     useState<PortfolioProject | null>(null);
   const [syncStatus, setSyncStatus] = useState<CmsSyncStatus>('fallback');
   const [syncMessage, setSyncMessage] = useState<string>(
-    'Using preloaded showcase dossier (paste a Google Sheet CSV URL to sync live).'
+    'Using preloaded showcase dossier (connect Google Sheets or paste a CSV URL to sync live).'
   );
 
   // Persist local project list
@@ -166,10 +168,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleEnterCaseFile = useCallback((withAudio: boolean) => {
+  const handleEnterCaseFile = useCallback(() => {
     setShowIntro(false);
-    void noirAudio.initializeAndPlay(!withAudio);
+    noirAudio.unlockIfNeeded();
   }, []);
+
+  // Automatically fade out & mute background theme when a project experience/iframe opens,
+  // and fade back in on close unless the user had manually muted.
+  const isExperienceOpen = Boolean(viewportProject);
+  useEffect(() => {
+    noirAudio.setExperienceOpen(isExperienceOpen);
+  }, [isExperienceOpen]);
 
   const featuredProject = useMemo(
     () => projects.find((p) => p.featured) ?? projects[0] ?? DEFAULT_PROJECTS[0],
@@ -218,13 +227,30 @@ export default function App() {
     );
   };
 
+  const handleApplyWorkspaceProjects = (
+    sheetProjects: PortfolioProject[],
+    sheetLabel: string
+  ) => {
+    setProjects((prev) => {
+      const localAdded = prev.filter((p) => p.source === 'local');
+      return [...sheetProjects, ...localAdded];
+    });
+    setSyncStatus('synced');
+    setSyncMessage(
+      `Synced ${sheetProjects.length} projects from Google Sheet "${sheetLabel}".`
+    );
+  };
+
   const handleResetDefaults = () => {
     localStorage.removeItem(STORAGE_PROJECTS_KEY);
     setProjects(DEFAULT_PROJECTS);
   };
 
   return (
-    <div className="min-h-screen bg-[#060709] text-[#E6E8EC] relative">
+    <div className="min-h-screen bg-[#07090d] text-[#e6edf5] relative">
+      {/* Full-Screen Falling Winter Snow Particle Canvas */}
+      <SnowOverlay />
+
       {/* Atmospheric Film Grain & Scanlines */}
       <div className="noir-grain fixed inset-0 z-10" aria-hidden="true" />
       <div className="hud-scanlines fixed inset-0 z-10" aria-hidden="true" />
@@ -233,38 +259,75 @@ export default function App() {
       <CaseFileIntro visible={showIntro} onEnter={handleEnterCaseFile} />
 
       {/* 3-Zone Top Bar */}
-      <TopBar
-        onOpenAdmin={() => {
-          setEditingProject(null);
-          setAdminOpen(true);
+      <motion.div
+        initial={false}
+        animate={{
+          opacity: showIntro ? 0 : 1,
+          y: showIntro ? -12 : 0,
         }}
-        onLaunchFeatured={() => setViewportProject(featuredProject)}
-      />
+        transition={{
+          duration: 0.55,
+          delay: showIntro ? 0 : 0.18,
+          ease: [0.16, 1, 0.3, 1],
+        }}
+        className="sticky top-0 z-30"
+      >
+        <TopBar
+          onOpenAdmin={() => {
+            setEditingProject(null);
+            setAdminOpen(true);
+          }}
+          onLaunchFeatured={() => setViewportProject(featuredProject)}
+        />
+      </motion.div>
 
       <main className="relative z-20">
-        {/* Split-Screen Noir Hero */}
-        <TacticalHero
-          featuredProject={featuredProject}
-          totalProjects={projects.length}
-          onLaunchProject={(proj) => setViewportProject(proj)}
-        />
+        {/* Typographic Noir Hero */}
+        <motion.div
+          initial={false}
+          animate={{
+            opacity: showIntro ? 0 : 1,
+            y: showIntro ? 28 : 0,
+          }}
+          transition={{
+            duration: 0.68,
+            delay: showIntro ? 0 : 0.26,
+            ease: [0.16, 1, 0.3, 1],
+          }}
+        >
+          <TacticalHero
+            featuredProject={featuredProject}
+            totalProjects={projects.length}
+            onLaunchProject={(proj) => setViewportProject(proj)}
+          />
+        </motion.div>
 
         {/* Featured Prototype Showcase */}
-        <section
+        <motion.section
           id="featured-case"
-          className="py-14 sm:py-16 border-b border-[#1A202B]"
+          initial={false}
+          animate={{
+            opacity: showIntro ? 0 : 1,
+            y: showIntro ? 24 : 0,
+          }}
+          transition={{
+            duration: 0.68,
+            delay: showIntro ? 0 : 0.36,
+            ease: [0.16, 1, 0.3, 1],
+          }}
+          className="py-10 sm:py-12 border-b border-[rgba(165,195,225,0.15)] bg-[#0e121a]/60"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
               <div>
-                <p className="text-xs font-mono text-[#D4943A]">
+                <p className="text-xs font-mono text-[#b8292f]">
                   Featured Prototype
                 </p>
-                <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+                <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#e6edf5]">
                   Primary Interactive Exhibit
                 </h2>
               </div>
-              <p className="text-xs text-[#8A98AC]">
+              <p className="text-xs text-[#8fa3b8]">
                 Click Launch Experience to open the live embedded 3D viewport
               </p>
             </div>
@@ -276,17 +339,30 @@ export default function App() {
               onLaunch={(proj) => setViewportProject(proj)}
             />
           </div>
-        </section>
+        </motion.section>
 
         {/* Investigation Board / Case File Archive */}
-        <section id="case-archive" className="py-14 sm:py-18">
+        <motion.section
+          id="case-archive"
+          initial={false}
+          animate={{
+            opacity: showIntro ? 0 : 1,
+            y: showIntro ? 24 : 0,
+          }}
+          transition={{
+            duration: 0.7,
+            delay: showIntro ? 0 : 0.46,
+            ease: [0.16, 1, 0.3, 1],
+          }}
+          className="py-11 sm:py-14"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-8">
               <div>
-                <p className="text-xs font-mono text-[#6E8CA8]">
+                <p className="text-xs font-mono text-[#5c8ab8]">
                   Investigation Board
                 </p>
-                <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+                <h2 className="mt-1 font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#e6edf5]">
                   Selected Case Files
                 </h2>
               </div>
@@ -294,7 +370,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-3">
                 {/* Interactive Segmented Category Filter */}
                 <div
-                  className="flex flex-wrap items-center gap-1 p-1 bg-[#0C0F16] border border-[#1E2532]"
+                  className="flex flex-wrap items-center gap-1 p-1 bg-[#0e121a] border border-[rgba(165,195,225,0.15)]"
                   role="group"
                   aria-label="Filter projects by discipline"
                 >
@@ -305,8 +381,8 @@ export default function App() {
                       onClick={() => setActiveCategory(category)}
                       className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         activeCategory === category
-                          ? 'bg-[#A82026] text-white'
-                          : 'text-[#9DA9BA] hover:text-white'
+                          ? 'bg-[#b8292f] text-white'
+                          : 'text-[#8fa3b8] hover:text-[#e6edf5]'
                       }`}
                     >
                       {category}
@@ -320,29 +396,29 @@ export default function App() {
                     setEditingProject(null);
                     setAdminOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0E121A] hover:bg-[#161C28] border border-[#262F40] text-xs font-medium text-[#D2DAE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#151b26] hover:bg-[#1c2433] border border-[rgba(165,195,225,0.15)] text-xs font-medium text-[#e6edf5] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4943A]" />
-                  <span>Manage Projects</span>
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#5c8ab8]" />
+                  <span>Manage &amp; Sheets CMS</span>
                 </button>
               </div>
             </div>
 
             {filteredProjects.length === 0 ? (
-              <div className="p-12 bg-[#0B0D12] border border-[#1E2532] text-center">
-                <p className="text-base font-medium text-white">
-                  No case files match the "{activeCategory}" filter.
+              <div className="p-10 bg-[#151b26] border border-[rgba(165,195,225,0.15)] text-center">
+                <p className="text-base font-medium text-[#e6edf5]">
+                  No case files match the &ldquo;{activeCategory}&rdquo; filter.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveCategory('All')}
-                  className="mt-4 px-4 py-2 bg-[#A82026] hover:bg-[#BF262D] text-white text-xs font-medium transition-colors cursor-pointer"
+                  className="mt-4 px-4 py-2 bg-[#b8292f] hover:bg-[#cc3138] text-white text-xs font-medium transition-colors cursor-pointer"
                 >
                   Show All Projects
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredProjects.map((project, idx) => (
                   <ProjectCard
                     key={project.id}
@@ -354,24 +430,41 @@ export default function App() {
               </div>
             )}
           </div>
-        </section>
+        </motion.section>
 
         {/* Operative Dossier & Footer */}
-        <DossierSection
-          onOpenAdmin={() => {
-            setEditingProject(null);
-            setAdminOpen(true);
+        <motion.div
+          initial={false}
+          animate={{
+            opacity: showIntro ? 0 : 1,
+            y: showIntro ? 20 : 0,
           }}
-        />
+          transition={{
+            duration: 0.7,
+            delay: showIntro ? 0 : 0.54,
+            ease: [0.16, 1, 0.3, 1],
+          }}
+        >
+          <DossierSection
+            onOpenAdmin={() => {
+              setEditingProject(null);
+              setAdminOpen(true);
+            }}
+          />
+        </motion.div>
       </main>
 
       {/* Morphing Interactive 3D Viewport Modal */}
       <InteractiveViewportModal
         project={viewportProject}
         projects={projects}
-        onClose={() => setViewportProject(null)}
+        onClose={() => {
+          noirAudio.setExperienceOpen(false);
+          setViewportProject(null);
+        }}
         onSelectProject={(proj) => setViewportProject(proj)}
         onOpenAdminForProject={(proj) => {
+          noirAudio.setExperienceOpen(false);
           setViewportProject(null);
           setEditingProject(proj);
           setAdminOpen(true);
@@ -393,6 +486,7 @@ export default function App() {
         onUpdateSettings={setSettings}
         onSyncSheet={syncFromGoogleSheet}
         onImportProjects={(imported) => setProjects(imported)}
+        onApplyWorkspaceProjects={handleApplyWorkspaceProjects}
         onResetDefaults={handleResetDefaults}
       />
 

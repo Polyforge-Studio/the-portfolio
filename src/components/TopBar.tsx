@@ -5,43 +5,43 @@ interface TopBarProps {
 
 export function TopBar({ onOpenAdmin, onLaunchFeatured }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#060709]/92 backdrop-blur-md border-b border-[#1A202B]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Brand Wordmark (single text element) */}
+    <header className="sticky top-0 z-30 bg-[#07090d]/85 backdrop-blur-md border-b border-[rgba(165,195,225,0.15)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-8">
+        {/* Zone 1: Brand Wordmark */}
         <a
           href="#top"
-          className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4943A]"
+          className="font-display text-xl font-bold tracking-tight text-[#e6edf5] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5c8ab8]"
         >
           Aayan JF
         </a>
 
         {/* Zone 2: Concise single-line navigation links */}
         <nav
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9DA9BA]"
+          className="hidden md:flex items-center gap-7 text-sm font-medium text-[#8fa3b8]"
           aria-label="Primary navigation"
         >
           <a
             href="#featured-case"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
+            className="hover:text-[#e6edf5] transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
           >
             Featured
           </a>
           <a
             href="#case-archive"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
+            className="hover:text-[#e6edf5] transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
           >
             Case Files
           </a>
           <a
             href="#dossier"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
+            className="hover:text-[#e6edf5] transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline"
           >
             Dossier
           </a>
           <button
             type="button"
             onClick={onOpenAdmin}
-            className="hover:text-[#D4943A] transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline cursor-pointer"
+            className="hover:text-[#5c8ab8] transition-colors whitespace-nowrap shrink-0 underline-offset-4 hover:underline cursor-pointer"
           >
             Studio Admin
           </button>
@@ -52,7 +52,7 @@ export function TopBar({ onOpenAdmin, onLaunchFeatured }: TopBarProps) {
           <button
             type="button"
             onClick={onLaunchFeatured}
-            className="px-4 py-2 bg-[#A82026] hover:bg-[#BF262D] text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4943A]"
+            className="px-4 py-1.5 bg-[#b8292f] hover:bg-[#cc3138] text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5c8ab8]"
           >
             Launch Viewport
           </button>
